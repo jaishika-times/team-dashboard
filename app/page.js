@@ -73,7 +73,10 @@ function mergeAttendanceData(oldData, newData) {
   // deriveLateShort handles both, so Late/Short are always re-derived from the merged rows.
   const { late, short } = deriveLateShort(mergedRows);
 
-  return { late, short, sle: [], weekly };
+  // Kakitangan's own per-person range summary (scheduled/actual days, std/OT/total hours) — keyed
+  // by person + range start, so re-uploading a week replaces it and other weeks are kept.
+  const kk = { ...(oldData.kk || {}), ...(newData.kk || {}) };
+  return { late, short, sle: [], weekly, kk };
 }
 
 async function saveAttendanceMerged(pending, userId) {
@@ -2043,11 +2046,20 @@ const COMP_LOGOS = {
                         return m ? m.leave_type + (m.duration === "full" ? " (Full)" : m.duration === "half_am" ? " (AM)" : " (PM)") : "";
                       };
                       return (
+                        <>
                         <ExportMenu
                           filename={`attendance-${attMonth}`}
-                          header={["Date", "Name", "Status", "Clock In", "Clock Out", "Hours", "Leave", "Location", "Note"]}
-                          rows={rowsAll.map(r => [r.date, r.name, r.st === "absent" ? "Absent" : r.st === "leave" ? "On leave" : r.st === "other" ? (r.rm || "Other") : "Present", r.ci || "", r.co || "", r.hrs || "", lvOf(r), r.sh || "", r.fl || r.rm || ""])}
+                          header={["Date", "Name", "Department", "Status", "Clock In", "Clock Out", "Hours (net of 1h break)", "Leave", "Shift / Location", "Note"]}
+                          rows={rowsAll.map(r => [r.date, r.name, r.dp || "", r.st === "absent" ? "Absent" : r.st === "leave" ? "On leave" : r.st === "other" ? (r.rm || "Other") : "Present", r.ci || "", r.co || "", r.hrs || "", lvOf(r), r.sh || "", r.fl || r.rm || ""])}
                         />
+                        {Object.keys(curAtt.kk || {}).length > 0 && (
+                          <ExportMenu
+                            filename={`attendance-summary-${attMonth}`}
+                            header={["Name", "Department", "From", "To", "Shift", "Scheduled Days", "Shift Duration (h)", "Actual Worked Days", "Standard Hours", "OT Hours", "Total Worked Hours"]}
+                            rows={Object.values(curAtt.kk).sort((a, b) => a.name.localeCompare(b.name)).map(v => [v.name, v.dept, v.from, v.to, v.shifts, v.sched, v.dur, v.actual, v.std, v.ot, v.total])}
+                          />
+                        )}
+                        </>
                       );
                     })()}
                     <div className="flex flex-col gap-1">
@@ -3145,7 +3157,7 @@ const COMP_LOGOS = {
                             <div className="w-9 h-9 rounded-full flex items-center justify-center text-sm font-bold text-white bg-gradient-to-br from-blue-500 to-cyan-500 shrink-0">{name?.[0]}</div>
                             <div className="min-w-0">
                               <p className="text-sm font-semibold truncate">{name}</p>
-                              <p className="text-[11px] text-gray-400">{activeDate}</p>
+                              <p className="text-[11px] text-gray-400">{activeDate}{r?.dp ? " · " + r.dp : ""}</p>
                             </div>
                             <div className="ml-auto flex flex-wrap gap-1 justify-end">
                               {r?.st === "absent" && !leave && !wfh && !workRelated && <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-red-50 text-red-600">Absent</span>}
